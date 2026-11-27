@@ -89,3 +89,60 @@ p=lib/'src/main/AndroidManifest.xml'
 edit(p,'android:hardwareAccelerated="true"','android:hardwareAccelerated="false"')
 (root/'settings.gradle').write_text("include ':limbo-android-lib', ':limbo-android-arm'\n")
 print("Applied ARM64 fixes")
+
+# Install the in-app updater and its private APK-sharing provider.
+import shutil
+import os
+shutil.copyfile(Path(__file__).with_name('LimbUpdater.java'),
+    lib/'src/main/java/com/max2idea/android/limbo/main/LimbUpdater.java')
+p=lib/'src/main/java/com/max2idea/android/limbo/main/LimboSettingsManager.java'
+edit(p,'    public void addPrefs() {','''    private LimbUpdater limbUpdater;
+
+    public void addPrefs() {''')
+edit(p,'        if(Config.enableSoftwareUpdates)\n            addPreferencesFromResource(R.xml.software_updates);','''        limbUpdater = new LimbUpdater(this);
+        android.preference.PreferenceScreen updates = getPreferenceManager().createPreferenceScreen(this);
+        updates.setTitle("Mises à jour");
+        updates.setSummary("Version installée : " + limbUpdater.version());
+        getPreferenceScreen().addPreference(updates);
+        android.preference.Preference check = new android.preference.Preference(this);
+        check.setTitle("Rechercher une mise à jour");
+        check.setSummary("GitHub Releases · Limb ARM64");
+        check.setOnPreferenceClickListener(pref -> { limbUpdater.check(false); return true; });
+        updates.addPreference(check);
+        android.preference.CheckBoxPreference auto = new android.preference.CheckBoxPreference(this);
+        auto.setKey("limb_auto_update");
+        auto.setTitle("Téléchargement automatique");
+        auto.setSummary("Vérifier et télécharger à l'ouverture des paramètres");
+        auto.setDefaultValue(false);
+        updates.addPreference(auto);
+        android.preference.Preference install = new android.preference.Preference(this);
+        install.setTitle("Installer l’APK téléchargé");
+        install.setOnPreferenceClickListener(pref -> { limbUpdater.install(); return true; });
+        updates.addPreference(install);
+        if (auto.isChecked()) limbUpdater.check(true);''')
+# Java 8 lambdas for the legacy Android Gradle plugin.
+for module in (lib, arm):
+    p=module/'build.gradle'
+    edit(p,'android {','''android {
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }''')
+p=arm/'src/main/AndroidManifest.xml'
+edit(p,'    <application','    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n    <application')
+edit(p,'        <activity','''        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="\${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/limb_update_paths" />
+        </provider>
+        <activity'''.replace(r'\$', '$'))
+paths=arm/'src/main/res/xml/limb_update_paths.xml'
+paths.parent.mkdir(parents=True, exist_ok=True)
+paths.write_text('<paths xmlns:android="http://schemas.android.com/apk/res/android"><cache-path name="updates" path="limb-updates/" /></paths>\n')
+# A monotonically increasing version for each GitHub Actions run.
+version=60001+int(os.environ.get('GITHUB_RUN_NUMBER','1'))
+p=arm/'build.gradle'
+edit(p,'        applicationId "com.jfdedit3.limb"',f'        applicationId "com.jfdedit3.limb"\n        versionCode {version}\n        versionName "1.0.{version-60001}"')
+print("Applied Limb updater")
