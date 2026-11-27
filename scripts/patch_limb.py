@@ -33,12 +33,12 @@ edit(p,'    private void addStateOptions(ArrayList<String> paramsList) {','''   
         for (int i = 1; i < args.size(); i++) {
             String flag = args.get(i);
             if (flag.equals("-enable-kvm") || flag.equals("-no-acpi") ||
-                flag.equals("-no-hpet") || flag.equals("-nographic")) continue;
+                flag.equals("-no-hpet") || flag.equals("-nographic") || flag.equals("-usb")) continue;
             if (flag.equals("-M") || flag.equals("-machine") || flag.equals("-cpu") ||
                 flag.equals("-accel") || flag.equals("-bios") || flag.equals("-vga") ||
                 flag.equals("-boot")) { i++; continue; }
             if (flag.equals("-device") && i+1 < args.size() &&
-                args.get(i+1).startsWith("virtio-gpu")) { i++; continue; }
+                (args.get(i+1).startsWith("virtio-gpu") || args.get(i+1).startsWith("usb-") || args.get(i+1).startsWith("qemu-xhci"))) { i++; continue; }
             if (flag.equals("-drive") && i+1 < args.size()) {
                 String spec = args.get(++i);
                 if (spec.contains("media=cdrom")) {
@@ -67,6 +67,9 @@ edit(p,'    private void addStateOptions(ArrayList<String> paramsList) {','''   
         out.add("-accel"); out.add("tcg,thread=multi");
         out.add("-bios"); out.add(firmware.getAbsolutePath());
         out.add("-device"); out.add("virtio-gpu-pci");
+        out.add("-device"); out.add("qemu-xhci,id=limbinput");
+        out.add("-device"); out.add("usb-kbd,bus=limbinput.0");
+        out.add("-device"); out.add("usb-tablet,bus=limbinput.0");
         args.clear(); args.addAll(out);
     }
 
@@ -146,3 +149,19 @@ version=60001+int(os.environ.get('GITHUB_RUN_NUMBER','1'))
 p=arm/'build.gradle'
 edit(p,'        applicationId "com.jfdedit3.limb"',f'        applicationId "com.jfdedit3.limb"\n        versionCode {version}\n        versionName "1.0.{version-60001}"')
 print("Applied Limb updater")
+
+# SDL-only keyboard bar; existing display and native SDL input pipeline are retained.
+shutil.copyfile(Path(__file__).with_name('LimbKeyboard.java'),
+    lib/'src/main/java/com/max2idea/android/limbo/main/LimbKeyboard.java')
+p=lib/'src/main/java/com/max2idea/android/limbo/main/LimboSDLActivity.java'
+edit(p,'    private ViewListener viewListener;','    private ViewListener viewListener;\n    private LimbKeyboard limbKeyboard;')
+edit(p,'        setupToolBar();\n        showHints();','''        setupToolBar();
+        limbKeyboard = new LimbKeyboard(this,
+            (android.widget.LinearLayout) findViewById(R.id.main_layout),
+            (code, down) -> sendKeyEvent(null, code, down));
+        getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        showHints();''')
+edit(p,'    public void onDestroy() {\n        mNextNativeState','    public void onDestroy() {\n        if (limbKeyboard != null) limbKeyboard.close();\n        mNextNativeState')
+p=lib/'src/main/res/layout/limbo_sdl.xml'
+edit(p,'        android:id="@+id/top_layout"\n        android:layout_width="match_parent"\n        android:layout_height="match_parent"','        android:id="@+id/top_layout"\n        android:layout_width="match_parent"\n        android:layout_height="0dp"\n        android:layout_weight="1"')
+print("Applied SDL keyboard and ARM64 USB input fixes")
