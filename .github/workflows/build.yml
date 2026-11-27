@@ -15,6 +15,13 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-29 build-tools;29.0.3 platform-tools'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
           java-version: '11'
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -64,7 +71,8 @@ jobs:
       - name: Build signed debug APK
         run: |
           set -euxo pipefail
-          sdkmanager 'platforms;android-29' 'build-tools;29.0.3'
+          test -f "$ANDROID_HOME/platforms/android-29/android.jar"
+          test -x "$ANDROID_HOME/build-tools/29.0.3/apksigner"
           cd upstream
           gradle --no-daemon :limbo-android-arm:assembleDebug
           cd ..
