@@ -23,7 +23,7 @@ import java.util.Locale;
 public final class LimbUpdater {
     private static final String API = "https://api.github.com/repos/Jfdedit3/Limb/releases/latest";
     private final Activity activity;
-    private boolean busy;
+    private volatile boolean busy;
     private File apk;
     public LimbUpdater(Activity activity) { this.activity=activity; }
 
@@ -108,7 +108,7 @@ public final class LimbUpdater {
             File tmp=null;
             try{
                 File dir=new File(activity.getCacheDir(),"limb-updates");if(!dir.mkdirs()&&!dir.isDirectory())throw new IOException("Cache inaccessible");
-                tmp=new File(dir,"update.part");File target=new File(dir,"Limb-ARM64.apk");
+                tmp=new File(dir,"update.part.apk");File target=new File(dir,"Limb-ARM64.apk");
                 MessageDigest md=MessageDigest.getInstance("SHA-256");
                 HttpURLConnection c=connect(url); long total=0,start=System.nanoTime(),last=0;
                 try(InputStream in=c.getInputStream();FileOutputStream out=new FileOutputStream(tmp)){
