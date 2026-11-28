@@ -16,16 +16,12 @@ edit(p,'        addAccelerationOptions(paramsList);\n        return paramsList.t
         return paramsList.toArray(new String[0]);''')
 edit(p,'    private void addStateOptions(ArrayList<String> paramsList) {','''    // Normalize the generated arguments for the ARM64 virt board.
     private void configureLimbArm64(Context context, ArrayList<String> args) throws Exception {
-        java.io.File firmware = new java.io.File(context.getFilesDir(), "QEMU_EFI.fd");
-        if (!firmware.exists() || firmware.length() == 0) {
-            java.io.File tmp = new java.io.File(context.getFilesDir(), "QEMU_EFI.tmp");
-            try (java.io.InputStream in = context.getAssets().open("limb/QEMU_EFI.fd");
-                 java.io.FileOutputStream out = new java.io.FileOutputStream(tmp)) {
-                byte[] b = new byte[65536]; int n;
-                while ((n = in.read(b)) != -1) out.write(b, 0, n);
-            }
-            if (!tmp.renameTo(firmware)) throw new java.io.IOException("Cannot install UEFI");
-        }
+        java.io.File firmware = new java.io.File(context.getFilesDir(), "AAVMF_CODE_v1.fd");
+        String machineId = java.util.UUID.nameUUIDFromBytes(
+            MachineController.getInstance().getMachineSaveDir().getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+        java.io.File vars = new java.io.File(context.getFilesDir(), "AAVMF_VARS_" + machineId + ".fd");
+        installLimbFlash(context, "AAVMF_CODE.fd", firmware);
+        installLimbFlash(context, "AAVMF_VARS.fd", vars);
         ArrayList<String> out = new ArrayList<>();
         out.add(args.get(0));
         boolean cd = false;
@@ -47,9 +43,10 @@ edit(p,'    private void addStateOptions(ArrayList<String> paramsList) {','''   
                     spec = spec.replaceAll("(^|,)index=[^,]*", "")
                         .replaceAll("(^|,)if=[^,]*", "")
                         .replaceAll("^,", "");
-                    out.add("-device"); out.add("virtio-scsi-pci,id=limbscsi");
-                    out.add("-drive"); out.add("if=none,id=limbcd,readonly=on," + spec);
-                    out.add("-device"); out.add("scsi-cd,id=limbcddev,bus=limbscsi.0,drive=limbcd,bootindex=1");
+                    // Ubuntu hybrid ISO: expose as read-only VirtIO block, as in Canonical's ARM64 guide.
+                    spec = spec.replace("media=cdrom", "media=disk");
+                    out.add("-drive"); out.add("if=none,id=limbcd,readonly=on,format=raw," + spec);
+                    out.add("-device"); out.add("virtio-blk-pci,id=limbcddev,drive=limbcd,bootindex=1");
                 } else if (spec.contains("media=disk") && !spec.contains("file=fat:")) {
                     spec = spec.replaceAll("(^|,)index=[^,]*", "")
                         .replaceAll("(^|,)if=[^,]*", "")
@@ -62,15 +59,31 @@ edit(p,'    private void addStateOptions(ArrayList<String> paramsList) {','''   
             }
             out.add(flag);
         }
-        out.add("-M"); out.add("virt");
-        out.add("-cpu"); out.add("cortex-a72");
+        out.add("-M"); out.add("virt,gic-version=3");
+        out.add("-cpu"); out.add("max");
         out.add("-accel"); out.add("tcg,thread=multi");
-        out.add("-bios"); out.add(firmware.getAbsolutePath());
+        out.add("-drive"); out.add("if=pflash,format=raw,unit=0,readonly=on,file=" + firmware.getAbsolutePath());
+        out.add("-drive"); out.add("if=pflash,format=raw,unit=1,file=" + vars.getAbsolutePath());
         out.add("-device"); out.add("virtio-gpu-pci");
         out.add("-device"); out.add("qemu-xhci,id=limbinput");
         out.add("-device"); out.add("usb-kbd,bus=limbinput.0");
         out.add("-device"); out.add("usb-tablet,bus=limbinput.0");
         args.clear(); args.addAll(out);
+    }
+
+    private static void installLimbFlash(Context context, String asset, java.io.File file) throws Exception {
+        final long size = 67108864L;
+        if (file.isFile() && file.length() == size) return;
+        java.io.File tmp = new java.io.File(file.getAbsolutePath() + ".tmp");
+        try (java.io.InputStream in = context.getAssets().open("limb/" + asset);
+             java.io.FileOutputStream out = new java.io.FileOutputStream(tmp)) {
+            byte[] b = new byte[65536]; int n;
+            while ((n = in.read(b)) != -1) out.write(b, 0, n);
+            out.getFD().sync();
+        }
+        if (tmp.length() != size || !tmp.renameTo(file)) {
+            tmp.delete(); throw new java.io.IOException("Invalid ARM64 UEFI flash: " + asset);
+        }
     }
 
     private void addStateOptions(ArrayList<String> paramsList) {''')
