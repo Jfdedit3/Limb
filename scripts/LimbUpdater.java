@@ -25,6 +25,7 @@ public final class LimbUpdater {
     private final Activity activity;
     private volatile boolean busy;
     private File apk;
+    private static final class NoRelease extends IOException {}
     public LimbUpdater(Activity activity) { this.activity=activity; }
 
     private static HttpURLConnection connect(String url) throws Exception {
@@ -41,7 +42,7 @@ public final class LimbUpdater {
                 if(loc==null) throw new IOException("Redirection invalide");
                 u=new URL(u,loc); continue;
             }
-            if(status!=200){c.disconnect();throw new IOException(status==404?"Aucune version publiée":"HTTP "+status);}
+            if(status!=200){c.disconnect();if(status==404 && API.equals(url))throw new NoRelease();throw new IOException("HTTP "+status);}
             return c;
         }
         throw new IOException("Trop de redirections");
@@ -92,7 +93,8 @@ public final class LimbUpdater {
                         .setPositiveButton("Télécharger",(d,w)->download(url,size,sha,version))
                         .setNegativeButton("Plus tard",null).show();
                 });
-            }catch(Exception e){busy=false;ui(()->message("Vérification impossible : "+e.getMessage()));}
+            }catch(NoRelease e){busy=false;if(!auto)ui(()->new AlertDialog.Builder(activity).setTitle("Mises à jour Limb").setMessage("Aucune mise à jour publique disponible pour le moment. Version installée : "+version()).setPositiveButton("OK",null).setNeutralButton("GitHub",(d,w)->activity.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/Jfdedit3/Limb/releases")))).show());}
+            catch(Exception e){busy=false;if(!auto)ui(()->message("Vérification impossible : "+e.getMessage()));}
         }).start();
     }
     private void download(String url,long size,String sha,int version){
