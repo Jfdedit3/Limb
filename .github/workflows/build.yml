@@ -67,6 +67,10 @@ jobs:
           target=upstream/limbo-android-arm/src/main/assets/limb
           mkdir -p "$target"
           cp -L /usr/share/qemu-efi-aarch64/QEMU_EFI.fd "$target/QEMU_EFI.fd"
+          cp -L /usr/share/AAVMF/AAVMF_CODE.fd "$target/AAVMF_CODE.fd"
+          cp -L /usr/share/AAVMF/AAVMF_VARS.fd "$target/AAVMF_VARS.fd"
+          test "$(stat -c %s "$target/AAVMF_CODE.fd")" -eq 67108864
+          test "$(stat -c %s "$target/AAVMF_VARS.fd")" -eq 67108864
           cp /usr/share/doc/qemu-efi-aarch64/copyright "$target/UEFI-copyright.txt"
           test -s "$target/QEMU_EFI.fd"
       - name: Apply fixes
@@ -83,6 +87,8 @@ jobs:
           cp upstream/limbo-android-arm/build/outputs/apk/debug/*.apk dist/Limb-ARM64.apk
           unzip -l dist/Limb-ARM64.apk | grep 'lib/arm64-v8a/libqemu-system-aarch64.so'
           unzip -l dist/Limb-ARM64.apk | grep 'assets/limb/QEMU_EFI.fd'
+          unzip -l dist/Limb-ARM64.apk | grep 'assets/limb/AAVMF_CODE.fd'
+          unzip -l dist/Limb-ARM64.apk | grep 'assets/limb/AAVMF_VARS.fd'
           "$ANDROID_HOME/build-tools/29.0.3/apksigner" verify --verbose dist/Limb-ARM64.apk
       - name: Sign APK with persistent Limb key
         env:
