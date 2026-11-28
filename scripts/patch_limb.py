@@ -178,3 +178,13 @@ edit(p,'    public void onDestroy() {\n        mNextNativeState','    public voi
 p=lib/'src/main/res/layout/limbo_sdl.xml'
 edit(p,'        android:id="@+id/top_layout"\n        android:layout_width="match_parent"\n        android:layout_height="match_parent"','        android:id="@+id/top_layout"\n        android:layout_width="match_parent"\n        android:layout_height="0dp"\n        android:layout_weight="1"')
 print("Applied SDL keyboard and ARM64 USB input fixes")
+
+# Java class namespace remains upstream, but Android application ID is Limb.
+p=lib/'src/main/java/com/max2idea/android/limbo/main/LimboApplication.java'
+s=p.read_text()
+old='context.getClass().getPackage().getName()'
+assert s.count(old)==2, "Unexpected package lookup count"
+p.write_text(s.replace(old,'context.getPackageName()'))
+p=lib/'src/main/java/com/max2idea/android/limbo/files/FileUtils.java'
+edit(p,'LimboApplication.getInstance().getClass().getPackage().getName() + ":raw/"','context.getPackageName() + ":raw/"')
+print("Fixed runtime package ID lookups for Limb")
